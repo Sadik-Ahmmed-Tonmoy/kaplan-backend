@@ -1,0 +1,692 @@
+// datasource and generator setup
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  CLIENT
+  SUPER_ADMIN
+  COMPANY_ADMIN
+  MANAGER
+  TECHNICIAN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Provider {
+  EMAIL
+  GOOGLE
+}
+
+enum OTPPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum CustomerType {
+  PRIVATE
+  FIRM
+}
+
+enum customerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SubscriptionPlanStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum MessageStatus {
+  READ
+  UNREAD
+  RESOLVED
+}
+
+enum NoteStatus {
+  CANCELED
+  ONGOING
+  COMPLETED
+}
+
+enum MeetingStatus {
+  UPCOMING
+  CANCELED
+  COMPLETED
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  CANCELED
+  WARRANTY_CLAIM
+}
+
+enum TechnicianStatus {
+  AVAILABLE
+  UNAVAILABLE
+  VACATION
+  SICK_LEAVE
+  CASUAL_LEAVE
+}
+
+enum NotificationType {
+  ORDER
+  NOTE
+  MEETING
+  WARRANTY_CLAIM
+}
+
+enum InvoiceStatus {
+  PAID
+  UNPAID
+}
+
+enum OrderSource {
+  GARAGE
+  CAR_RENTALS
+  FLEETS
+  NETWORK
+  ONLINE
+  BROKER
+  PASSER_BY
+  WHATSAPP
+  DIRECT
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id               String     @id @default(auto()) @map("_id") @db.ObjectId
+  email            String     @unique
+  password         String?
+  role             UserRole   @default(CLIENT)
+  provider         Provider   @default(EMAIL)
+  status           UserStatus @default(ACTIVE)
+  isVerified       Boolean    @default(false)
+  isOldCompany     Boolean    @default(false)
+  stripeCustomerId String?
+
+  super_admin   Super_Admin?
+  company_admin COMPANY_ADMIN?
+  manager       Manager?
+  technician    Technician?
+  OTP           OTP[]
+
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  UserSubscription UserSubscription?
+  client           Client?
+  audit            Audit[]
+
+  @@map("users")
+}
+
+model OTP {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  email     String
+  code      String
+  purpose   OTPPurpose
+  userId    String     @db.ObjectId
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+  used      Boolean    @default(false)
+
+  @@map("otps")
+}
+
+model Client {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  phone        String?
+  profilePhoto String?
+  isDeleted    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userId String @unique @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("clients")
+}
+
+model Super_Admin {
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  profilePhoto String?
+  phone        String?
+  isDeleted    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String @unique @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model COMPANY_ADMIN {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  profilePhoto String?
+  phone        String?
+  isDeleted    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  userId       String   @unique @db.ObjectId
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company      COMPANY?
+
+  @@map("company_admins")
+}
+
+model COMPANY {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  companyName        String?  @default("")
+  logo               String?  @default("")
+  industry           String?  @default("")
+  website            String?  @default("")
+  employeesCount     String?  @default("")
+  companyDescription String?  @default("")
+  businessAddress    String?  @default("")
+  companyPhone       String?  @default("")
+  companyEmail       String?  @default("")
+  taxOrTin           String?  @default("")
+  generatedCompanyId String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  companyAdminId String           @unique @db.ObjectId
+  company_admin  COMPANY_ADMIN    @relation(fields: [companyAdminId], references: [id], onDelete: Cascade)
+  technician     Technician[]
+  manager        Manager[]
+  Notes          Notes[]
+  customer       Customer[]
+  vehicle        Vehicle[]
+  service        Service[]
+  order          Order[]
+  article        article[]
+  Meeting        Meeting[]
+  PaymentHistory PaymentHistory[]
+  supplier       Supplier[]
+  Invoice        Invoice[]
+  Revenew        Revenew[]
+
+  @@map("companies")
+}
+
+model Manager {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  name         String
+  profilePhoto String?
+  phone        String?
+  isDeleted    Boolean @default(false)
+
+  userId String @unique @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("managers")
+}
+
+model Technician {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  name         String
+  profilePhoto String?
+  phone        String?
+  isDeleted    Boolean @default(false)
+  color        String? @default("#000000") // Default color for technician
+
+  address               String?
+  SocialInsuranceNumber String?
+  joiningDate           DateTime?
+  workSchedule          String?
+  notes                 String?
+
+  specialty             String?
+  generatedTechnicianId String?
+  status                TechnicianStatus @default(AVAILABLE)
+
+  userId String @unique @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  Notes                   Notes[]
+  order                   Order[]
+  Meeting                 Meeting[]
+  CountSickAndCasualLeave CountSickAndCasualLeave?
+  Notifications           Notifications[]
+  SickLeave               SickLeave[]
+  Vacation                Vacation[]
+  CasualLeave             CasualLeave[]
+
+  @@map("technicians")
+}
+
+model CountSickAndCasualLeave {
+  id               String     @id @default(auto()) @map("_id") @db.ObjectId
+  technicianId     String     @unique @db.ObjectId
+  technician       Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  sickLeaveCount   Int        @default(0)
+  casualLeaveCount Int        @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("countSickAndCasualLeaves")
+}
+
+model Message {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  fullName  String
+  email     String
+  phone     String
+  subject   String
+  message   String
+  status    MessageStatus @default(UNREAD)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("messages")
+}
+
+model SubscriptionPlan {
+  id               String                 @id @default(auto()) @map("_id") @db.ObjectId
+  stripePriceId    String                 @unique
+  planName         String
+  description      String
+  price            Float
+  interval         String
+  benefits         String[]
+  productId        String
+  status           SubscriptionPlanStatus
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  UserSubscription UserSubscription[]
+
+  @@map("subscriptionPlans")
+}
+
+model UserSubscription {
+  id                  String            @id @default(auto()) @map("_id") @db.ObjectId
+  userId              String?           @unique @db.ObjectId
+  user                User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId              String?           @db.ObjectId
+  plan                SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: Cascade)
+  stripeSubId         String            @unique
+  status              String
+  cancelAtPeriodEnd   Boolean           @default(false)
+  canceledAt          DateTime?
+  currentPeriodEnd    DateTime
+  shouldDowngradeRole Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@map("userSubscriptions")
+}
+
+model SubscriptionPayment {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  amount         Float
+  currency       String
+  invoiceId      String
+  subscriptionId String
+  planId         String   @db.ObjectId
+  paymentDate    DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("subscriptionPayments")
+}
+
+model Notes {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  title     String
+  notes     String
+  date      DateTime
+  timeFrame String
+  status    NoteStatus @default(ONGOING)
+  companyId String     @db.ObjectId
+  company   COMPANY    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notes")
+}
+
+enum AuditActions {
+  SUBSCRIBED
+  UNSUBSCRIBED
+  BLOCKED
+  UNBLOCKED
+  NEW_ORDER
+}
+
+model Audit {
+  id     String       @id @default(auto()) @map("_id") @db.ObjectId
+  action AuditActions
+  userId String       @db.ObjectId
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("audits")
+}
+
+model Customer {
+  id              String       @id @default(auto()) @map("_id") @db.ObjectId
+  customerName    String
+  customerType    CustomerType
+  customerEmail   String?
+  customerPhone   String?
+  customerAddress String?
+  customerNotes   String?
+
+  status    customerStatus @default(ACTIVE)
+  isDeleted Boolean        @default(false)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order     Order[]
+
+  @@map("customers")
+}
+
+model article {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  articleName      String
+  modelNumber      String
+  inventoryAmount  Int
+  grossAmount      Float
+  installationTime String
+  pricePerUnit     Float
+  note             String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  Order            Order[]
+  companyId        String   @db.ObjectId
+  company          COMPANY  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  services         String[]
+
+  supplierId String   @db.ObjectId
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@map("articles")
+}
+
+model Vehicle {
+  id                   String        @id @default(auto()) @map("_id") @db.ObjectId
+  vehicleName          String
+  vehicleBrand         String
+  vehicleModel         String
+  vehiclePlate         String
+  vehicleChassisNumber String
+  mileage              String
+  serviceTime          String?
+  lastService          String?
+  // message              String?
+  vehicleStatus        VehicleStatus @default(ACTIVE)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order[]
+
+  @@map("vehicles")
+}
+
+model Order {
+  id               String  @id @default(auto()) @map("_id") @db.ObjectId
+  isPaid           Boolean @default(false)
+  generatedOrderId String
+
+  orderStatus OrderStatus @default(PENDING)
+  price       Float
+  date        DateTime    @default(now())
+  source      OrderSource
+  startTime   DateTime?
+  endTime     DateTime?
+
+  damageImages String[]
+
+  articleId String  @db.ObjectId
+  article   article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  vehicleId String  @db.ObjectId
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  customerId String   @db.ObjectId
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // contactPerson String?
+
+  serviceId String  @db.ObjectId
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  Invoice       Invoice?
+  warrantyClaim WarrantyClaim[]
+
+  @@map("orders")
+}
+
+model Service {
+  id                 String        @id @default(auto()) @map("_id") @db.ObjectId
+  serviceName        String
+  serviceCategory    String
+  serviceDescription String
+  estimatedTime      String
+  orderQuantity      Int?
+  servicePrice       Float
+  serviceStatus      ServiceStatus @default(ACTIVE)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order     Order[]
+
+  @@map("services")
+}
+
+model Meeting {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  title     String
+  date      DateTime
+  timeFrame String
+  status    MeetingStatus @default(UPCOMING)
+  companyId String        @db.ObjectId
+  company   COMPANY       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("meetings")
+}
+
+model PaymentHistory {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  amount    Float?
+  method    String  @default("Credit Card")
+  paymentId String?
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("paymentHistories")
+}
+
+model Supplier {
+  id                  String  @id @default(auto()) @map("_id") @db.ObjectId
+  supplierCompanyName String
+  contactPerson       String
+  supplierPhone       String?
+  supplierEmail       String?
+
+  quantity     Int
+  pricePerUnit Float
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  articles article[]
+
+  @@map("suppliers")
+}
+
+model WarrantyClaim {
+  id        String      @id @default(auto()) @map("_id") @db.ObjectId
+  orderId   String      @db.ObjectId
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reason    String
+  status    OrderStatus @default(WARRANTY_CLAIM)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@map("warrantyClaims")
+}
+
+model Invoice {
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  generatedInvoiceId String?
+  items              Json
+  subtotal           Float
+  totalDiscount      Float?
+  totalTax           Float?
+  totalAmount        Float
+  customerName       String
+  customerEmail      String
+  customerPhone      String
+  customerAddress    String
+  dueDate            DateTime
+
+  status InvoiceStatus
+
+  fileUrl String?
+
+  orderId String @unique @db.ObjectId
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  companyId String  @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("invoices")
+}
+
+model Notifications {
+  id               String           @id @default(auto()) @map("_id") @db.ObjectId
+  title            String
+  message          String?
+  technicianId     String           @db.ObjectId
+  technician       Technician       @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  notificationType NotificationType
+  objectId         String?          @db.ObjectId
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@map("notifications")
+}
+
+model Revenew {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  amount Float
+
+  companyId String  @unique @db.ObjectId
+  company   COMPANY @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("revenews")
+}
+
+model SickLeave {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("sickLeaves")
+}
+
+model CasualLeave {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("casualLeaves")
+}
+
+model Vacation {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  technicianId String     @db.ObjectId
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("vacations")
+}
